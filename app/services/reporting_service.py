@@ -167,7 +167,12 @@ class ReportingService:
 
         return daily_trends
 
-    async def create_report(self, params: ReportQueryParams, user_id: UUID) -> TransactionReport:
+    async def create_report(
+        self,
+        params: ReportQueryParams,
+        user_id: UUID | None = None,
+        household_id: UUID | None = None,
+    ) -> TransactionReport:
         """Kreiramo izveštaj o transakcijama za određeni period
         U njemu se nalazi:
         - statistika transakcija
@@ -185,8 +190,9 @@ class ReportingService:
         transactions = await self.transaction_repo.get_transactions_for_period(
             start_date=start_date,
             end_date=end_date,
-            include_category_data=True,  # Trebamo category podatke za report
-            user_id=user_id
+            include_category_data=True,
+            user_id=user_id,
+            household_id=household_id,
         )
 
         summary = self._calculate_summary_stats(transactions)

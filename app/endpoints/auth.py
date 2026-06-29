@@ -10,12 +10,14 @@ from app.schemas import (
     PasswordResetRequest,
     ChangePasswordRequest,
 )
-from app.dependencies import get_db_session, get_current_user
+from app.dependencies import get_db_session, get_current_user, require_admin
 from sqlmodel.ext.asyncio.session import AsyncSession
 from fastapi.security import OAuth2PasswordRequestForm
 from typing import Annotated
 from app.utils import set_refresh_token_cookie
 from app.models import User
+from app.schemas import TokenPayload
+from uuid import UUID
 import logging
 
 router = APIRouter()
@@ -52,11 +54,11 @@ async def register_user(
     user_data: UserCreate,
     background_tasks: BackgroundTasks,
     session: AsyncSession = Depends(get_db_session),
-    current_user: User = Depends(get_current_user),
+    current_user: TokenPayload = Depends(require_admin),
 ):
     user_service = UserService(session)
-    user_data.household_id = current_user.household_id
-    new_user = await user_service.create_user(user_data)
+    user_data.household_id = UUID(current_user.household_id)
+    new_user = await user_service.create_user(user_data, current_user.role)
     background_tasks.add_task(
         mail_service.send_verification_email,
         new_user,
@@ -152,8 +154,8 @@ async def reset_password(
 async def change_password(
     request_data: ChangePasswordRequest,
     session: AsyncSession = Depends(get_db_session),
-    current_user: User = Depends(get_current_user),
+    current_user: TokenPayload = Depends(get_current_user),
 ):
     auth_service = AuthService(session)
-    request_data.user_id = current_user.user_id
+    request_data.user_id = UUID(current_user.user_id)
     await auth_service.change_password(request_data)

@@ -6,7 +6,7 @@ from .category import (
     CategoryUpdate,
     InternalCategoryCreate,
 )
-from .household import HouseholdCreate, HouseholdRead
+from .household import HouseholdCreate, HouseholdRead, HouseholdUpdate
 from .user import UserCreate, UserRead, UserUpdate, UserBalance
 from .auth import (
     EmailResendRequest,
@@ -40,6 +40,7 @@ __all__ = [
     "CategoryReadWithSubcategories",
     "HouseholdCreate",
     "HouseholdRead",
+    "HouseholdUpdate",
     "UserCreate",
     "UserRead",
     "UserUpdate",

@@ -2,7 +2,7 @@ from app.repositories import UserRepository, HouseholdRepository
 from sqlmodel.ext.asyncio.session import AsyncSession
 from app.schemas import UserCreate, UserUpdate
 from app.models import User
-from app.exceptions.exceptions import DuplicateEmailError, UserNotFoundError
+from app.exceptions.exceptions import DuplicateEmailError, UserNotFoundError, ForbiddenError
 from app.core import hash_password
 from app.constants import UserRole
 from uuid import UUID
@@ -13,8 +13,9 @@ class UserService:
         self.user_repo = UserRepository(session)
         self.session = session
 
-    async def create_user(self, user_data: UserCreate) -> User:
-        # Dodati provjeru za admin role za kreiranje usera.
+    async def create_user(self, user_data: UserCreate, creator_role: UserRole) -> User:
+        if creator_role != UserRole.ADMIN:
+            raise ForbiddenError("Only household admins can create users")
         user_exists = await self.user_repo.get_user_by_email(user_data.email)
         if user_exists:
             raise DuplicateEmailError(user_data.email)

@@ -19,7 +19,7 @@ Stack:
 - Upravljanje korisnicima
 - Upravljanje transakcijama
 - Upravljanje kategorijama
-- Upravljanje kućanstvima [Nije skroz implementirano]
+- Upravljanje kućanstvima
 - Upravljanje valutama [TODO]
 - Generiranje izvještaja
 
@@ -84,7 +84,7 @@ for i in range(1, 11):
 - CI/CD pipeline
 - OCR za unos transakcija
 - Kategorizacija transakcija pri unošenju [Automatizacija kroz LLM za prototipiranje]
-- Postavljanje potpunog multitenant sustava [zasad nema izvjestaja za kućanstva, samo za pojedince]
+- Postavljanje potpunog multitenant sustava
 - Postavljanje buđžeta
 - Postavljanje valuta i konverzija valuta
 - Typechecking

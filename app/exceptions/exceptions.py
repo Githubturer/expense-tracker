@@ -23,3 +23,15 @@ class NewPasswordError(Exception):
     ):
         self.message = message
         super().__init__(self.message)
+
+
+class ForbiddenError(Exception):
+    def __init__(self, message: str = "Forbidden"):
+        self.message = message
+        super().__init__(self.message)
+
+
+class HouseholdNotFoundError(Exception):
+    def __init__(self):
+        self.message = "Household not found"
+        super().__init__(self.message)
