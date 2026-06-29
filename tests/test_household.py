@@ -1,13 +1,11 @@
 import uuid
 
-import pytest
-from httpx import AsyncClient
+from fastapi.testclient import TestClient
 
-from tests.conftest import login
+from tests.conftest import login, verify_user_email
 
 
-@pytest.mark.asyncio
-async def test_household_registration_creates_household_and_admin(client: AsyncClient):
+def test_household_registration_creates_household_and_admin(client: TestClient):
     email = f"household-{uuid.uuid4().hex[:8]}@email.com"
     payload = {
         "name": "Test Household",
@@ -21,7 +19,7 @@ async def test_household_registration_creates_household_and_admin(client: AsyncC
         "password": "securepass1",
         "age": 30,
     }
-    response = await client.post("/auth/household", json=payload)
+    response = client.post("/auth/household", json=payload)
     assert response.status_code == 201
     data = response.json()
     assert data["name"] == "Test Household"
@@ -30,10 +28,9 @@ async def test_household_registration_creates_household_and_admin(client: AsyncC
     assert data["users"][0]["role"] == "admin"
 
 
-@pytest.mark.asyncio
-async def test_admin_can_add_user(client: AsyncClient, admin_headers):
+def test_admin_can_add_user(client: TestClient, admin_headers):
     email = f"member-{uuid.uuid4().hex[:8]}@email.com"
-    response = await client.post(
+    response = client.post(
         "/auth/user",
         headers=admin_headers,
         json={
@@ -49,10 +46,9 @@ async def test_admin_can_add_user(client: AsyncClient, admin_headers):
     assert response.json()["role"] == "user"
 
 
-@pytest.mark.asyncio
-async def test_non_admin_cannot_add_user(client: AsyncClient, admin_headers):
+def test_non_admin_cannot_add_user(client: TestClient, admin_headers):
     email = f"member-{uuid.uuid4().hex[:8]}@email.com"
-    create_response = await client.post(
+    create_response = client.post(
         "/auth/user",
         headers=admin_headers,
         json={
@@ -64,11 +60,11 @@ async def test_non_admin_cannot_add_user(client: AsyncClient, admin_headers):
         },
     )
     assert create_response.status_code == 201
+    verify_user_email(email)
 
-    member_token = await login(client, email, "memberpass1")
-    member_headers = {"Authorization": f"Bearer {member_token}"}
+    member_headers = {"Authorization": f"Bearer {login(client, email, 'memberpass1')}"}
 
-    response = await client.post(
+    response = client.post(
         "/auth/user",
         headers=member_headers,
         json={
@@ -82,28 +78,24 @@ async def test_non_admin_cannot_add_user(client: AsyncClient, admin_headers):
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
-async def test_category_listing_scoped_to_household(
-    client: AsyncClient, admin_headers, household2_admin_headers
+def test_category_listing_scoped_to_household(
+    client: TestClient, admin_headers, household2_admin_headers
 ):
     unique_name = f"Household Cat {uuid.uuid4().hex[:8]}"
-    create_response = await client.post(
+    create_response = client.post(
         "/categories/",
         headers=admin_headers,
         json={
             "name": unique_name,
             "description": "Household specific category",
-            "transaction_category": "expense",
-            "transaction_type": "variable",
+            "category_type": "expense",
         },
     )
     assert create_response.status_code == 201
     created_id = create_response.json()["id"]
 
-    household1_response = await client.get("/categories/", headers=admin_headers)
-    household2_response = await client.get(
-        "/categories/", headers=household2_admin_headers
-    )
+    household1_response = client.get("/categories/", headers=admin_headers)
+    household2_response = client.get("/categories/", headers=household2_admin_headers)
 
     assert household1_response.status_code == 200
     assert household2_response.status_code == 200
@@ -115,12 +107,9 @@ async def test_category_listing_scoped_to_household(
     assert created_id not in household2_ids
 
 
-@pytest.mark.asyncio
-async def test_household_update_restricted_to_admin(
-    client: AsyncClient, admin_headers
-):
+def test_household_update_restricted_to_admin(client: TestClient, admin_headers):
     member_email = f"member-{uuid.uuid4().hex[:8]}@email.com"
-    await client.post(
+    client.post(
         "/auth/user",
         headers=admin_headers,
         json={
@@ -131,18 +120,19 @@ async def test_household_update_restricted_to_admin(
             "age": 25,
         },
     )
+    verify_user_email(member_email)
     member_headers = {
-        "Authorization": f"Bearer {await login(client, member_email, 'memberpass1')}"
+        "Authorization": f"Bearer {login(client, member_email, 'memberpass1')}"
     }
 
-    forbidden = await client.put(
+    forbidden = client.put(
         "/household/",
         headers=member_headers,
         json={"name": "Unauthorized Update"},
     )
     assert forbidden.status_code == 403
 
-    allowed = await client.put(
+    allowed = client.put(
         "/household/",
         headers=admin_headers,
         json={"name": "Updated Household Name"},
@@ -151,12 +141,9 @@ async def test_household_update_restricted_to_admin(
     assert allowed.json()["name"] == "Updated Household Name"
 
 
-@pytest.mark.asyncio
-async def test_household_delete_restricted_to_admin(
-    client: AsyncClient, admin_headers
-):
+def test_household_delete_restricted_to_admin(client: TestClient, admin_headers):
     member_email = f"member-{uuid.uuid4().hex[:8]}@email.com"
-    await client.post(
+    client.post(
         "/auth/user",
         headers=admin_headers,
         json={
@@ -167,18 +154,18 @@ async def test_household_delete_restricted_to_admin(
             "age": 25,
         },
     )
+    verify_user_email(member_email)
     member_headers = {
-        "Authorization": f"Bearer {await login(client, member_email, 'memberpass1')}"
+        "Authorization": f"Bearer {login(client, member_email, 'memberpass1')}"
     }
 
-    response = await client.delete("/household/", headers=member_headers)
+    response = client.delete("/household/", headers=member_headers)
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
-async def test_get_household_returns_members(client: AsyncClient, admin_headers):
+def test_get_household_returns_members(client: TestClient, admin_headers):
     member_email = f"member-{uuid.uuid4().hex[:8]}@email.com"
-    await client.post(
+    client.post(
         "/auth/user",
         headers=admin_headers,
         json={
@@ -190,8 +177,8 @@ async def test_get_household_returns_members(client: AsyncClient, admin_headers)
         },
     )
 
-    household_response = await client.get("/household/", headers=admin_headers)
-    users_response = await client.get("/household/users", headers=admin_headers)
+    household_response = client.get("/household/", headers=admin_headers)
+    users_response = client.get("/household/users", headers=admin_headers)
 
     assert household_response.status_code == 200
     assert users_response.status_code == 200
@@ -201,20 +188,17 @@ async def test_get_household_returns_members(client: AsyncClient, admin_headers)
     assert member_email in emails
 
 
-@pytest.mark.asyncio
-async def test_household_report_aggregates_all_members(
-    client: AsyncClient, admin_headers
-):
-    categories = await client.get("/categories/", headers=admin_headers)
+def test_household_report_aggregates_all_members(client: TestClient, admin_headers):
+    categories = client.get("/categories/", headers=admin_headers)
     category_id = categories.json()[0]["id"]
 
-    await client.post(
+    client.post(
         "/profile/transactions/",
         headers=admin_headers,
         json={
             "amount": 100.0,
             "description": "Admin expense",
-            "date": "2025-06-01T10:00:00",
+            "date": "2026-06-01T10:00:00",
             "transaction_type": "variable",
             "transaction_category": "expense",
             "category_id": category_id,
@@ -222,7 +206,7 @@ async def test_household_report_aggregates_all_members(
     )
 
     member_email = f"member-{uuid.uuid4().hex[:8]}@email.com"
-    await client.post(
+    client.post(
         "/auth/user",
         headers=admin_headers,
         json={
@@ -233,28 +217,29 @@ async def test_household_report_aggregates_all_members(
             "age": 25,
         },
     )
+    verify_user_email(member_email)
     member_headers = {
-        "Authorization": f"Bearer {await login(client, member_email, 'memberpass1')}"
+        "Authorization": f"Bearer {login(client, member_email, 'memberpass1')}"
     }
 
-    await client.post(
+    client.post(
         "/profile/transactions/",
         headers=member_headers,
         json={
             "amount": 50.0,
             "description": "Member expense",
-            "date": "2025-06-02T10:00:00",
+            "date": "2026-06-02T10:00:00",
             "transaction_type": "variable",
             "transaction_category": "expense",
             "category_id": category_id,
         },
     )
 
-    household_report = await client.get(
+    household_report = client.get(
         "/household/report?period=yearly",
         headers=admin_headers,
     )
-    member_report = await client.get(
+    member_report = client.get(
         "/profile/transactions/report?period=yearly",
         headers=member_headers,
     )
@@ -269,10 +254,9 @@ async def test_household_report_aggregates_all_members(
     )
 
 
-@pytest.mark.asyncio
-async def test_admin_can_remove_household_member(client: AsyncClient, admin_headers):
+def test_admin_can_remove_household_member(client: TestClient, admin_headers):
     member_email = f"member-{uuid.uuid4().hex[:8]}@email.com"
-    create_response = await client.post(
+    create_response = client.post(
         "/auth/user",
         headers=admin_headers,
         json={
@@ -285,12 +269,12 @@ async def test_admin_can_remove_household_member(client: AsyncClient, admin_head
     )
     member_id = create_response.json()["id"]
 
-    delete_response = await client.delete(
+    delete_response = client.delete(
         f"/household/users/{member_id}",
         headers=admin_headers,
     )
     assert delete_response.status_code == 204
 
-    users_response = await client.get("/household/users", headers=admin_headers)
+    users_response = client.get("/household/users", headers=admin_headers)
     emails = {user["email"] for user in users_response.json()}
     assert member_email not in emails
