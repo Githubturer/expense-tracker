@@ -28,6 +28,11 @@ class UserRepository:
         result = await self.session.exec(statement)
         return result.first()
 
+    async def get_users_by_household_id(self, household_id: UUID) -> list[User]:
+        statement = select(User).where(User.household_id == household_id)
+        result = await self.session.exec(statement)
+        return result.all()
+
     async def update_user(self, user: User) -> User:
         self.session.add(user)
         await self.session.commit()

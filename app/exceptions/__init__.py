@@ -3,6 +3,8 @@ from .exceptions import (
     InvalidCredentialsError,
     UserNotFoundError,
     NewPasswordError,
+    ForbiddenError,
+    HouseholdNotFoundError,
 )
 
 __all__ = [
@@ -10,4 +12,6 @@ __all__ = [
     "InvalidCredentialsError",
     "UserNotFoundError",
     "NewPasswordError",
+    "ForbiddenError",
+    "HouseholdNotFoundError",
 ]

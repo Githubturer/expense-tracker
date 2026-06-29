@@ -36,7 +36,7 @@ class TransactionRepository:
         return result.one_or_none()
 
     async def get_transactions(
-        self, params: TransactionQueryParams, user_id: UUID
+        self, params: TransactionQueryParams, user_id: UUID | None = None, household_id: UUID | None = None
     ) -> list[Transaction]:
         statement = select(Transaction)
         conditions = []
@@ -54,6 +54,11 @@ class TransactionRepository:
         if params.date_to:
             conditions.append(Transaction.date <= params.date_to)
 
+        if user_id:
+            conditions.append(Transaction.user_id == user_id)
+        elif household_id:
+            conditions.append(Transaction.household_id == household_id)
+
         if conditions:
             statement = statement.where(and_(*conditions))
 
@@ -66,39 +71,46 @@ class TransactionRepository:
         # paginacija
         statement = statement.offset(params.offset).limit(params.limit)
 
-        if user_id:
-            statement = statement.where(
-                and_(
-                    Transaction.user_id == user_id,
-                )
-            )
-
         result = await self.session.exec(statement)
         return result.all()
+
+    async def get_transaction_for_household(
+        self, transaction_id: UUID, household_id: UUID
+    ) -> Transaction | None:
+        statement = select(Transaction).where(
+            and_(
+                Transaction.id == transaction_id,
+                Transaction.household_id == household_id,
+                Transaction.user_id.is_not(None),
+            )
+        )
+        result = await self.session.exec(statement)
+        return result.one_or_none()
 
     async def get_transactions_for_period(
         self,
         start_date: date,
         end_date: date,
         user_id: Optional[UUID] = None,
+        household_id: Optional[UUID] = None,
         transaction_category: Optional[TransactionCategory] = None,
         include_category_data: bool = True,
     ) -> list[Transaction]:
         """
         Dohvaća transakcije za određeni period - glavni query za sve analize
-        Može filtrirati po korisniku i kategoriji transakcije
+        Može filtrirati po korisniku, kućanstvu i kategoriji transakcije
         """
         if include_category_data:
-            # Za reportove trebamo podatke o kategoriji
             statement = select(Transaction).options(selectinload(Transaction.category))
         else:
-            # Za jednostavne kalkulacije ne trebamo join
             statement = select(Transaction)
 
         conditions = [Transaction.date >= start_date, Transaction.date <= end_date]
 
         if user_id:
             conditions.append(Transaction.user_id == user_id)
+        elif household_id:
+            conditions.append(Transaction.household_id == household_id)
 
         if transaction_category:
             conditions.append(Transaction.transaction_category == transaction_category)

@@ -1,8 +1,10 @@
 from sqlmodel.ext.asyncio.session import AsyncSession
 from app.models.household import Household, HouseholdBase
+from app.schemas.household import HouseholdUpdate
 from sqlmodel import select
 from sqlalchemy.orm import selectinload
 from uuid import UUID
+from datetime import datetime, timezone
 
 
 class HouseholdRepository:
@@ -27,6 +29,18 @@ class HouseholdRepository:
             statement = statement.options(selectinload(Household.users))
         result = await self.session.exec(statement)
         return result.first()
+
+    async def update_household(
+        self, household: Household, household_data: HouseholdUpdate
+    ) -> Household:
+        update_data = household_data.model_dump(exclude_unset=True)
+        for field, value in update_data.items():
+            setattr(household, field, value)
+        household.updated_at = datetime.now(timezone.utc)
+        self.session.add(household)
+        await self.session.commit()
+        await self.session.refresh(household)
+        return household
 
     async def delete_household(self, household: Household) -> None:
         await self.session.delete(household)

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel.ext.asyncio.session import AsyncSession
 from app.schemas import (
     TransactionCreate,
@@ -8,22 +8,22 @@ from app.schemas import (
     TransactionReport,
     ReportQueryParams,
     TransactionInternal,
+    TokenPayload,
 )
 from app.repositories import TransactionRepository
 from app.services import TransactionService
 from app.services import ReportingService
 from app.dependencies import get_db_session, get_current_user
 from uuid import UUID
-from app.models.user import User
-from fastapi import HTTPException
 
 router = APIRouter(dependencies=[Depends(get_current_user)], prefix="/transactions")
 
 
 @router.post("/", response_model=TransactionRead, status_code=201)
 async def create_transaction(
-    transaction: TransactionCreate, session: AsyncSession = Depends(get_db_session),
-    current_user: User = Depends(get_current_user),
+    transaction: TransactionCreate,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: TokenPayload = Depends(get_current_user),
 ):
     """
     moze se iskoristit za inicijalizaciju stanja racuna.
@@ -31,8 +31,8 @@ async def create_transaction(
     """
     transaction_internal = TransactionInternal(
         **transaction.model_dump(),
-        user_id=current_user.user_id,
-        household_id=current_user.household_id,
+        user_id=UUID(current_user.user_id),
+        household_id=UUID(current_user.household_id),
     )
     transaction_repo = TransactionRepository(session)
     return await transaction_repo.create_transaction(transaction_internal)
@@ -42,29 +42,36 @@ async def create_transaction(
 async def get_transactions(
     params: TransactionQueryParams = Depends(),
     session: AsyncSession = Depends(get_db_session),
-    current_user: User = Depends(get_current_user),
+    current_user: TokenPayload = Depends(get_current_user),
 ):
     transaction_repo = TransactionRepository(session)
-    return await transaction_repo.get_transactions(params, current_user.user_id)
+    return await transaction_repo.get_transactions(
+        params, user_id=UUID(current_user.user_id)
+    )
 
 
 @router.get("/report", response_model=TransactionReport, status_code=200)
 async def get_transaction_report(
     params: ReportQueryParams = Depends(),
     session: AsyncSession = Depends(get_db_session),
-    current_user: User = Depends(get_current_user),
+    current_user: TokenPayload = Depends(get_current_user),
 ):
     reporting_service = ReportingService(session)
-    return await reporting_service.create_report(params, current_user.user_id)
+    return await reporting_service.create_report(
+        params, user_id=UUID(current_user.user_id)
+    )
 
 
 @router.get("/{transaction_id}", response_model=TransactionRead, status_code=200)
 async def get_transaction(
     transaction_id: UUID,
     session: AsyncSession = Depends(get_db_session),
+    current_user: TokenPayload = Depends(get_current_user),
 ):
     transaction_repo = TransactionRepository(session)
-    transaction = await transaction_repo.get_transaction(transaction_id)
+    transaction = await transaction_repo.get_transaction_for_household(
+        transaction_id, UUID(current_user.household_id)
+    )
     if not transaction:
         raise HTTPException(status_code=404, detail="Transaction not found")
     return transaction
@@ -75,16 +82,28 @@ async def update_transaction(
     transaction_id: UUID,
     transaction: TransactionUpdate,
     session: AsyncSession = Depends(get_db_session),
+    current_user: TokenPayload = Depends(get_current_user),
 ):
+    transaction_repo = TransactionRepository(session)
+    existing = await transaction_repo.get_transaction_for_household(
+        transaction_id, UUID(current_user.household_id)
+    )
+    if not existing:
+        raise HTTPException(status_code=404, detail="Transaction not found")
     transaction_service = TransactionService(session)
-    transaction = await transaction_service.update_transaction(transaction_id, transaction)
-    return transaction
+    return await transaction_service.update_transaction(transaction_id, transaction)
 
 
 @router.delete("/{transaction_id}", status_code=204)
 async def delete_transaction(
     transaction_id: UUID,
     session: AsyncSession = Depends(get_db_session),
+    current_user: TokenPayload = Depends(get_current_user),
 ):
     transaction_repo = TransactionRepository(session)
-    return await transaction_repo.delete_transaction(transaction_id)
+    existing = await transaction_repo.get_transaction_for_household(
+        transaction_id, UUID(current_user.household_id)
+    )
+    if not existing:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    await transaction_repo.delete_transaction(transaction_id)
